@@ -1,0 +1,255 @@
+<Window x:Class="OsuBeatmapUpdater.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="osu!lazer Beatmap Updater"
+        Width="1100" Height="740" MinWidth="900" MinHeight="520"
+        WindowStartupLocation="CenterScreen"
+        Closing="Window_Closing">
+
+    <Window.Resources>
+        <!-- osu!-Palette (wird nur im Design "osu!" verwendet) -->
+        <SolidColorBrush x:Key="OsuBgBrush" Color="#1A1420" />
+        <SolidColorBrush x:Key="OsuSurfaceBrush" Color="#241B2C" />
+        <SolidColorBrush x:Key="OsuSurface2Brush" Color="#2E2338" />
+        <SolidColorBrush x:Key="OsuBorderBrush" Color="#4A3A57" />
+        <SolidColorBrush x:Key="OsuTextBrush" Color="#F3ECF7" />
+        <SolidColorBrush x:Key="OsuAccentBrush" Color="#FF66AA" />
+        <SolidColorBrush x:Key="OsuAccentHoverBrush" Color="#FF85BC" />
+        <SolidColorBrush x:Key="OsuAccentPressedBrush" Color="#E0558F" />
+        <SolidColorBrush x:Key="OsuButtonBrush" Color="#3A2C46" />
+        <SolidColorBrush x:Key="OsuButtonHoverBrush" Color="#4A3A58" />
+        <SolidColorBrush x:Key="OsuButtonPressedBrush" Color="#2A2033" />
+
+        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="Margin" Value="0,3,8,3" />
+        </Style>
+        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Margin" Value="0,3,8,3" />
+            <Setter Property="Padding" Value="3" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style TargetType="PasswordBox" BasedOn="{StaticResource {x:Type PasswordBox}}">
+            <Setter Property="Margin" Value="0,3,8,3" />
+            <Setter Property="Padding" Value="3" />
+        </Style>
+        <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Margin" Value="0,3,8,3" />
+            <Setter Property="Padding" Value="4,3" />
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,10,0" />
+        </Style>
+    
+        <!-- Standard-Variante des Haupt-Buttons (in den anderen Designs) -->
+        <Style x:Key="PrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <!-- osu!-Design: Buttons -->
+        <Style x:Key="OsuButtonStyle" TargetType="Button">
+            <Setter Property="Padding" Value="12,5" />
+            <Setter Property="Margin" Value="0,3,8,3" />
+            <Setter Property="Foreground" Value="{StaticResource OsuTextBrush}" />
+            <Setter Property="Background" Value="{StaticResource OsuButtonBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource OsuBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="8"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              RecognizesAccessKey="True" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsKeyboardFocused" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource OsuAccentBrush}" />
+                </Trigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource OsuButtonHoverBrush}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{StaticResource OsuButtonPressedBrush}" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.45" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="OsuPrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource OsuButtonStyle}">
+            <Setter Property="Background" Value="{StaticResource OsuAccentBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource OsuAccentBrush}" />
+            <Setter Property="Foreground" Value="#1A1420" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{StaticResource OsuAccentHoverBrush}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource OsuAccentHoverBrush}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter Property="Background" Value="{StaticResource OsuAccentPressedBrush}" />
+                    <Setter Property="BorderBrush" Value="{StaticResource OsuAccentPressedBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- osu!-Design: Liste -->
+        <Style x:Key="OsuColumnHeaderStyle" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+            <Setter Property="Background" Value="{StaticResource OsuSurface2Brush}" />
+            <Setter Property="Foreground" Value="{StaticResource OsuTextBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource OsuBorderBrush}" />
+        </Style>
+
+        <Style x:Key="OsuDataGridStyle" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="Background" Value="{StaticResource OsuSurfaceBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource OsuTextBrush}" />
+            <Setter Property="RowBackground" Value="{StaticResource OsuSurfaceBrush}" />
+            <Setter Property="AlternationCount" Value="2" />
+            <Setter Property="AlternatingRowBackground" Value="{StaticResource OsuSurface2Brush}" />
+            <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource OsuBorderBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource OsuBorderBrush}" />
+            <Setter Property="ColumnHeaderStyle" Value="{StaticResource OsuColumnHeaderStyle}" />
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="14">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Einstellungen -->
+        <GroupBox x:Name="SettingsBox" Grid.Row="0" Header="Settings" Padding="10" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="150" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBlock Grid.Row="0" Text="osu! data folder" Style="{StaticResource FieldLabel}" />
+                <TextBox x:Name="DataFolderBox" Grid.Row="0" Grid.Column="1" />
+                <Button Grid.Row="0" Grid.Column="2" Content="Browse …" Click="BrowseDataFolder_Click" />
+                <Button Grid.Row="0" Grid.Column="3" Content="Auto-detect" Click="DetectDataFolder_Click" Margin="0,3,0,3" />
+
+                <TextBlock Grid.Row="1" Text="Download folder" Style="{StaticResource FieldLabel}" />
+                <TextBox x:Name="DownloadFolderBox" Grid.Row="1" Grid.Column="1" />
+                <Button Grid.Row="1" Grid.Column="2" Content="Browse …" Click="BrowseDownloadFolder_Click" />
+                <Button Grid.Row="1" Grid.Column="3" Content="Open folder" Click="OpenDownloadFolder_Click" Margin="0,3,0,3" />
+
+                <TextBlock Grid.Row="2" Text="API Client-ID" Style="{StaticResource FieldLabel}" />
+                <TextBox x:Name="ClientIdBox" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,3,0,3" />
+
+                <TextBlock Grid.Row="3" Text="API client secret" Style="{StaticResource FieldLabel}" />
+                <PasswordBox x:Name="SecretBox" Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,3,0,3" />
+
+                <TextBlock Grid.Row="4" Text="Download mirror" Style="{StaticResource FieldLabel}" />
+                <ComboBox x:Name="MirrorBox" Grid.Row="4" Grid.Column="1" DisplayMemberPath="Name" />
+                <CheckBox x:Name="NoVideoCheck" Grid.Row="4" Grid.Column="2" Grid.ColumnSpan="2"
+                          Content="No videos (smaller files)" VerticalAlignment="Center" />
+
+                <TextBlock Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="3" Margin="0,6,0,0"
+                           TextWrapping="Wrap" Opacity="0.7">
+                    <Run Text="API access: Create a new application in " />
+                    <Hyperlink Foreground="#2F81F7" NavigateUri="https://osu.ppy.sh/home/account/edit#oauth" RequestNavigate="Hyperlink_RequestNavigate">osu.ppy.sh → Settings → OAuth</Hyperlink>
+                    <Run Text=" (a callback URL such as http://localhost is sufficient) and enter the client ID and secret above." />
+                </TextBlock>
+            </Grid>
+        </GroupBox>
+
+        <!-- Aktionen -->
+        <WrapPanel Grid.Row="1" Margin="0,0,0,6">
+            <Button x:Name="ScanButton" Style="{DynamicResource PrimaryButtonStyle}" Content="Check library" Click="ScanButton_Click" />
+            <Button x:Name="DownloadButton" Style="{DynamicResource PrimaryButtonStyle}" Content="Download selection" Click="DownloadButton_Click" IsEnabled="False" />
+            <Button x:Name="CancelButton" Content="Cancel" Click="CancelButton_Click" IsEnabled="False" />
+            <Button Content="Select all" Click="SelectAll_Click" Margin="24,3,8,3" />
+            <Button Content="Select none" Click="SelectNone_Click" />
+            <CheckBox x:Name="HideUpToDateCheck" Content="Hide up-to-date" IsChecked="True"
+                      VerticalAlignment="Center" Margin="12,0,0,0"
+                      Checked="Filter_Changed" Unchecked="Filter_Changed" />
+            <TextBlock Text="Theme" VerticalAlignment="Center" Margin="24,0,8,0" />
+            <ComboBox x:Name="ThemeBox" Width="110" SelectionChanged="ThemeBox_SelectionChanged">
+                <ComboBoxItem Content="System" />
+                <ComboBoxItem Content="Light" />
+                <ComboBoxItem Content="Dark" />
+                <ComboBoxItem Content="osu!" />
+            </ComboBox>
+        </WrapPanel>
+
+        <!-- Liste -->
+        <DataGrid x:Name="BeatmapGrid" Grid.Row="2"
+                  AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
+                  SelectionMode="Single" HeadersVisibility="Column" RowHeaderWidth="0"
+                  GridLinesVisibility="Horizontal">
+            <DataGrid.Columns>
+                <DataGridCheckBoxColumn Header="" Width="36"
+                                        Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" />
+                <DataGridTextColumn Header="Beatmap" Width="*" IsReadOnly="True"
+                                    Binding="{Binding DisplayName, Mode=OneWay}" />
+                <DataGridTextColumn Header="Set-ID" Width="80" IsReadOnly="True"
+                                    Binding="{Binding OnlineId, Mode=OneWay}" />
+                <DataGridTextColumn Header="Status" Width="110" IsReadOnly="True"
+                                    Binding="{Binding StatusText, Mode=OneWay}" SortMemberPath="Status">
+                    <DataGridTextColumn.ElementStyle>
+                        <Style TargetType="TextBlock">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Status}" Value="Outdated">
+                                    <Setter Property="Foreground" Value="#E5534B" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Status}" Value="Incomplete">
+                                    <Setter Property="Foreground" Value="#D29922" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Status}" Value="UpToDate">
+                                    <Setter Property="Foreground" Value="#2EA043" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Status}" Value="Error">
+                                    <Setter Property="Foreground" Value="#E5534B" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Status}" Value="NotFoundOnline">
+                                    <Setter Property="Foreground" Value="#8B949E" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </DataGridTextColumn.ElementStyle>
+                </DataGridTextColumn>
+                <DataGridTextColumn Header="Details" Width="2*" IsReadOnly="True"
+                                    Binding="{Binding Details, Mode=OneWay}" />
+                <DataGridTextColumn Header="Download" Width="170" IsReadOnly="True"
+                                    Binding="{Binding DownloadState, Mode=OneWay}" />
+            </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- Statusleiste -->
+        <Grid Grid.Row="3" Margin="0,8,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="280" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="StatusLabel" Text="Ready." VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+            <ProgressBar x:Name="WorkProgress" Grid.Column="1" Height="18" Minimum="0" Maximum="100" />
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,47 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Build-Ausgaben
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+
+# Veröffentlichte Anwendungen und temporäre Pakete
+publish/
+*.publishsettings
+*.pubxml.user
+
+# Test- und Analyseausgaben
+TestResults/
+coverage/
+*.trx
+*.coverage
+*.coveragexml
+
+# NuGet
+packages/
+*.nupkg
+*.snupkg
+
+# Protokolle und temporäre Dateien
+*.log
+*.tmp
+*.temp
+*.bak
+*.part
+
+# Betriebssystem
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Lokale Konfiguration und Geheimnisse
+appsettings.local.json
+secrets.json
+.env
+.env.*
