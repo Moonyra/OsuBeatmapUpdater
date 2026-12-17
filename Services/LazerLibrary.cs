@@ -2,14 +2,16 @@ using Realms;
 
 namespace OsuBeatmapUpdater.Services;
 
-public sealed record LocalBeatmapSet(int OnlineId, string Artist, string Title, Dictionary<int, string> Beatmaps);
+/// <param name="Beatmaps">Online beatmap ID to the local MD5 checksums. A difficulty can have several
+/// checksums when lazer holds more than one copy of the same set.</param>
+public sealed record LocalBeatmapSet(int OnlineId, string Artist, string Title, Dictionary<int, HashSet<string>> Beatmaps);
 
 public sealed record LibraryScanResult(List<LocalBeatmapSet> Sets, int SkippedLocalOnly, int SkippedDeleted);
 
 /// <summary>
-/// Liest die Beatmap-Bibliothek aus der client.realm von osu!lazer.
-/// Die Datenbank wird vorher in einen Temp-Ordner kopiert, damit lazer nicht gestört wird
-/// und die Originaldatei garantiert unverändert bleibt.
+/// Reads the beatmap library from osu!lazer's client.realm.
+/// The database is copied to a temporary folder first so lazer is not affected
+/// and the original file remains unchanged.
 /// </summary>
 public static class LazerLibrary
 {
@@ -17,7 +19,7 @@ public static class LazerLibrary
     {
         var defaultDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "osu");
 
-        // Wurde der lazer-Datenordner verschoben, steht der neue Pfad in storage.ini
+        // If the lazer data folder was moved, storage.ini contains the new path.
         var ini = Path.Combine(defaultDir, "storage.ini");
         if (File.Exists(ini))
         {
@@ -53,8 +55,8 @@ public static class LazerLibrary
                 src.CopyTo(dst);
             }
 
-            // Dynamischer Modus: Das Schema wird aus der Datei gelesen, wir brauchen keine eigenen Model-Klassen,
-            // die exakt zur lazer-Version passen müssten.
+            // Dynamic mode reads the schema from the file, so no version-specific
+            // model classes are required.
             var config = new RealmConfiguration(tempRealm) { IsDynamic = true };
             using var realm = Realm.GetInstance(config);
 
@@ -77,11 +79,11 @@ public static class LazerLibrary
                 var setOnlineId = set.DynamicApi.Get<int>("OnlineID");
                 if (setOnlineId <= 0)
                 {
-                    skippedLocal++; // nie hochgeladen bzw. lokal bearbeitet
+                    skippedLocal++; // Never uploaded or locally created.
                     continue;
                 }
 
-                var beatmapsById = new Dictionary<int, string>(); // Beatmap-Online-ID -> lokaler MD5-Hash
+                var beatmapsById = new Dictionary<int, HashSet<string>>(); // Online beatmap ID -> local MD5 checksums.
                 string artist = "", title = "";
                 var hasLocalOnlyDifficulty = false;
 
@@ -96,7 +98,7 @@ public static class LazerLibrary
 
                     var md5 = beatmap.DynamicApi.Get<string>("MD5Hash");
                     if (!string.IsNullOrEmpty(md5))
-                        beatmapsById[beatmapOnlineId] = md5;
+                        AddChecksum(beatmapsById, beatmapOnlineId, md5);
 
                     if (title.Length == 0)
                     {
@@ -109,17 +111,20 @@ public static class LazerLibrary
                     }
                 }
 
-                // Sets mit lokal erstellten/bearbeiteten Diffs nicht anfassen - ein Update würde sie überschreiben.
+                // Skip sets with local difficulties because an update could overwrite them.
                 if (hasLocalOnlyDifficulty || beatmapsById.Count == 0)
                 {
                     skippedLocal++;
                     continue;
                 }
 
+                // lazer can hold several copies of one set (for example an old and an updated one).
+                // Keep every checksum so a set counts as up to date if any local copy matches.
                 if (result.TryGetValue(setOnlineId, out var existing))
-                    {
-                    foreach (var kv in beatmapsById)
-                        existing.Beatmaps.TryAdd(kv.Key, kv.Value);
+                {
+                    foreach (var (id, checksums) in beatmapsById)
+                        foreach (var checksum in checksums)
+                            AddChecksum(existing.Beatmaps, id, checksum);
                 }
                 else
                     result[setOnlineId] = new LocalBeatmapSet(
@@ -133,7 +138,14 @@ public static class LazerLibrary
         }
         finally
         {
-            try { Directory.Delete(tempDir, true); } catch { /* Temp-Reste sind egal */ }
+            try { Directory.Delete(tempDir, true); } catch { /* Temporary leftovers are harmless. */ }
         }
+    }
+
+    private static void AddChecksum(Dictionary<int, HashSet<string>> beatmaps, int id, string checksum)
+    {
+        if (!beatmaps.TryGetValue(id, out var checksums))
+            beatmaps[id] = checksums = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        checksums.Add(checksum);
     }
 }

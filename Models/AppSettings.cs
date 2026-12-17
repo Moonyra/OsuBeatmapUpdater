@@ -30,7 +30,7 @@ public sealed class AppSettings
         }
         catch
         {
-            // kaputte Datei -> Standardwerte
+            // Invalid file: use default values.
         }
         return new AppSettings();
     }
@@ -44,11 +44,11 @@ public sealed class AppSettings
         }
         catch
         {
-            // Einstellungen sind nicht kritisch
+            // Settings are not critical.
         }
     }
 
-    // Das Client-Secret wird mit Windows-DPAPI (nur für deinen Benutzer) verschlüsselt abgelegt.
+    // Store the client secret encrypted with Windows DPAPI for the current user.
     public string GetClientSecret()
     {
         if (string.IsNullOrEmpty(ClientSecretProtected)) return "";

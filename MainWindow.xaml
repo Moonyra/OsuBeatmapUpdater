@@ -7,7 +7,7 @@
         Closing="Window_Closing">
 
     <Window.Resources>
-        <!-- osu!-Palette (wird nur im Design "osu!" verwendet) -->
+        <!-- osu! palette, used only by the osu! theme. -->
         <SolidColorBrush x:Key="OsuBgBrush" Color="#1A1420" />
         <SolidColorBrush x:Key="OsuSurfaceBrush" Color="#241B2C" />
         <SolidColorBrush x:Key="OsuSurface2Brush" Color="#2E2338" />
@@ -42,12 +42,12 @@
             <Setter Property="Margin" Value="0,0,10,0" />
         </Style>
     
-        <!-- Standard-Variante des Haupt-Buttons (in den anderen Designs) -->
+        <!-- Default primary button style for the other themes. -->
         <Style x:Key="PrimaryButtonStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
 
-        <!-- osu!-Design: Buttons -->
+        <!-- osu! theme: buttons. -->
         <Style x:Key="OsuButtonStyle" TargetType="Button">
             <Setter Property="Padding" Value="12,5" />
             <Setter Property="Margin" Value="0,3,8,3" />
@@ -103,7 +103,7 @@
             </Style.Triggers>
         </Style>
 
-        <!-- osu!-Design: Liste -->
+        <!-- osu! theme: list. -->
         <Style x:Key="OsuColumnHeaderStyle" TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
             <Setter Property="Background" Value="{StaticResource OsuSurface2Brush}" />
             <Setter Property="Foreground" Value="{StaticResource OsuTextBrush}" />
@@ -130,7 +130,7 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- Einstellungen -->
+        <!-- Settings -->
         <GroupBox x:Name="SettingsBox" Grid.Row="0" Header="Settings" Padding="10" Margin="0,0,0,10">
             <Grid>
                 <Grid.ColumnDefinitions>
@@ -178,7 +178,7 @@
             </Grid>
         </GroupBox>
 
-        <!-- Aktionen -->
+        <!-- Actions -->
         <WrapPanel Grid.Row="1" Margin="0,0,0,6">
             <Button x:Name="ScanButton" Style="{DynamicResource PrimaryButtonStyle}" Content="Check library" Click="ScanButton_Click" />
             <Button x:Name="DownloadButton" Style="{DynamicResource PrimaryButtonStyle}" Content="Download selection" Click="DownloadButton_Click" IsEnabled="False" />
@@ -197,14 +197,22 @@
             </ComboBox>
         </WrapPanel>
 
-        <!-- Liste -->
+        <!-- List -->
         <DataGrid x:Name="BeatmapGrid" Grid.Row="2"
                   AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                   SelectionMode="Single" HeadersVisibility="Column" RowHeaderWidth="0"
                   GridLinesVisibility="Horizontal">
             <DataGrid.Columns>
-                <DataGridCheckBoxColumn Header="" Width="36"
-                                        Binding="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}" />
+                <!-- A template column toggles with one click; DataGridCheckBoxColumn needs two. -->
+                <DataGridTemplateColumn Header="" Width="36" SortMemberPath="IsSelected">
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsSelected, UpdateSourceTrigger=PropertyChanged}"
+                                      MinWidth="0" Padding="0" Margin="0"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
                 <DataGridTextColumn Header="Beatmap" Width="*" IsReadOnly="True"
                                     Binding="{Binding DisplayName, Mode=OneWay}" />
                 <DataGridTextColumn Header="Set-ID" Width="80" IsReadOnly="True"
@@ -224,9 +232,6 @@
                                 <DataTrigger Binding="{Binding Status}" Value="UpToDate">
                                     <Setter Property="Foreground" Value="#2EA043" />
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding Status}" Value="Error">
-                                    <Setter Property="Foreground" Value="#E5534B" />
-                                </DataTrigger>
                                 <DataTrigger Binding="{Binding Status}" Value="NotFoundOnline">
                                     <Setter Property="Foreground" Value="#8B949E" />
                                 </DataTrigger>
@@ -241,7 +246,7 @@
             </DataGrid.Columns>
         </DataGrid>
 
-        <!-- Statusleiste -->
+        <!-- Status bar -->
         <Grid Grid.Row="3" Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />

@@ -20,10 +20,14 @@ public static class BeatmapDownloader
     }
 
     public static async Task<DownloadResult> DownloadAsync(
-        string url, string folder, int setId, string displayName, CancellationToken ct)
+        string url, string folder, int setId, string displayName, DateTimeOffset? onlineLastUpdated, CancellationToken ct)
     {
         var target = Path.Combine(folder, $"{setId} {Sanitize(displayName)}.osz");
-        if (File.Exists(target))
+
+        // Reuse an earlier download only if it was made after the set's last online update.
+        // Otherwise it is an older version and gets replaced.
+        if (File.Exists(target) &&
+            (onlineLastUpdated is null || File.GetLastWriteTimeUtc(target) > onlineLastUpdated.Value.UtcDateTime))
             return DownloadResult.AlreadyExists;
 
         var tmp = target + ".part";
@@ -48,12 +52,12 @@ public static class BeatmapDownloader
                 break;
             }
 
-            // Eine .osz ist ein ZIP-Archiv (beginnt mit "PK"). Fehlerseiten der Mirrors abfangen.
+            // An .osz file is a ZIP archive beginning with "PK". Reject mirror error pages.
             bool isZip;
             using (var fs = File.OpenRead(tmp))
             {
                 var header = new byte[2];
-                isZip = fs.Read(header, 0, 2) == 2 && header[0] == (byte)'P' && header[1] == (byte)'K';
+                isZip = fs.ReadAtLeast(header, 2, throwOnEndOfStream: false) == 2 && header[0] == (byte)'P' && header[1] == (byte)'K';
             }
 
             if (!isZip)
@@ -64,7 +68,7 @@ public static class BeatmapDownloader
         }
         catch
         {
-            try { File.Delete(tmp); } catch { /* ignorieren */ }
+            try { File.Delete(tmp); } catch { /* Ignore cleanup errors. */ }
             throw;
         }
     }

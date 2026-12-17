@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -15,7 +14,7 @@ namespace OsuBeatmapUpdater;
 
 public partial class MainWindow : Window
 {
-    // {0} wird durch die Set-ID ersetzt. Weitere Mirrors kannst du hier einfach ergänzen.
+    // {0} is replaced with the set ID. Additional mirrors can be added here.
     private static readonly MirrorOption[] Mirrors =
     {
         new("Nerinyan", "https://api.nerinyan.moe/d/{0}", "https://api.nerinyan.moe/d/{0}?noVideo=true"),
@@ -24,6 +23,8 @@ public partial class MainWindow : Window
 
     private readonly ObservableCollection<BeatmapSetEntry> _entries = new();
     private readonly AppSettings _settings;
+    private readonly BeatmapScanService _scanService = new();
+    private readonly BeatmapDownloadService _downloadService = new();
     private ICollectionView _view = null!;
     private CancellationTokenSource? _cts;
     private Style _baseButtonStyle = null!;
@@ -33,7 +34,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
 
-        // Standard-Styles merken, damit das osu!-Design wieder abgeschaltet werden kann
+        // Keep the default styles so the osu! theme can be disabled again.
         _baseButtonStyle = (Style)Resources[typeof(Button)];
         _basePrimaryButtonStyle = (Style)Resources["PrimaryButtonStyle"];
 
@@ -52,10 +53,8 @@ public partial class MainWindow : Window
         MirrorBox.ItemsSource = Mirrors;
         MirrorBox.SelectedIndex = Math.Clamp(_settings.MirrorIndex, 0, Mirrors.Length - 1);
         NoVideoCheck.IsChecked = _settings.NoVideo;
-        ThemeBox.SelectedIndex = Math.Clamp(_settings.Theme, 0, 3); // löst ApplyTheme aus
+        ThemeBox.SelectedIndex = Math.Clamp(_settings.Theme, 0, 3); // Triggers ApplyTheme.
     }
-
-    // ---------- Prüfen ----------
 
     private async void ScanButton_Click(object sender, RoutedEventArgs e)
     {
@@ -84,25 +83,13 @@ public partial class MainWindow : Window
             _entries.Clear();
             WorkProgress.Value = 0;
 
-            ShowStatus("Reading the osu!lazer library …");
-            WorkProgress.IsIndeterminate = true;
-            var scan = await Task.Run(() => LazerLibrary.Read(dataFolder, ct), ct);
-            WorkProgress.IsIndeterminate = false;
+            var progress = new Progress<ScanProgress>(UpdateScanProgress);
+            var scan = await _scanService.ScanAsync(dataFolder, clientId, secret, progress, ct);
 
-            // Grid beim Befüllen abkoppeln, damit die Oberfläche nicht für jeden Eintrag neu aufgebaut wird.
-            // (DeferRefresh darf hier nicht benutzt werden: Add() auf der Collection ist dabei verboten.)
             BeatmapGrid.ItemsSource = null;
-            foreach (var s in scan.Sets
-                         .OrderBy(x => x.Artist, StringComparer.CurrentCultureIgnoreCase)
-                         .ThenBy(x => x.Title, StringComparer.CurrentCultureIgnoreCase))
+            foreach (var entry in scan.Entries)
             {
-                _entries.Add(new BeatmapSetEntry
-                {
-                    OnlineId = s.OnlineId,
-                    Artist = s.Artist,
-                    Title = s.Title,
-                    LocalBeatmaps = s.Beatmaps
-                });
+                _entries.Add(entry);
             }
             BeatmapGrid.ItemsSource = _view;
 
@@ -111,52 +98,15 @@ public partial class MainWindow : Window
                 ShowStatus("No beatmaps with an online ID were found.");
                 return;
             }
-
-            ShowStatus("Authenticating with the osu! API …");
-            using var api = new OsuApiClient();
-            await api.AuthenticateAsync(clientId, secret, ct);
-
-            var snapshot = _entries.ToList();
-            foreach (var entry in snapshot)
-                entry.Status = EntryStatus.Checking;
-
-            // Statt pro Set eine Anfrage zu stellen, werden bis zu 50 Difficulties pro Anfrage abgefragt.
-            var batches = snapshot
-                .SelectMany(x => x.LocalBeatmaps.Keys)
-                .Distinct()
-                .Chunk(OsuApiClient.MaxBatchSize)
-                .ToList();
-
-            WorkProgress.Maximum = batches.Count;
-            WorkProgress.Value = 0;
-
-            var online = new Dictionary<int, OnlineBeatmap>();
-            for (var i = 0; i < batches.Count; i++)
-            {
-                ShowStatus($"Checking beatmaps online … Request {i + 1} / {batches.Count}");
-
-                foreach (var bm in await api.GetBeatmapsAsync(batches[i], ct))
-                    online[bm.Id] = bm;
-
-                WorkProgress.Value = i + 1;
-                if (i < batches.Count - 1)
-                    await Task.Delay(300, ct); // kleine Pause zwischen den Anfragen
-            }
-
-            if (online.Count == 0 || !online.Values.Any(b => b.Checksum != null))
-                throw new InvalidOperationException("The API returned no usable beatmap data with checksums. A comparison is not possible.");
-
-            foreach (var entry in snapshot)
-                EvaluateEntry(entry, online);
-
             _view.Refresh();
 
             var outdated = _entries.Count(x => x.Status == EntryStatus.Outdated);
+            var incomplete = _entries.Count(x => x.Status == EntryStatus.Incomplete);
             var missing = _entries.Count(x => x.Status == EntryStatus.NotFoundOnline);
             var upToDate = _entries.Count(x => x.Status == EntryStatus.UpToDate);
 
             ShowStatus(
-                $"Finished ({batches.Count} API requests): {outdated} outdated, {upToDate} up to date, {missing} no longer online. " +
+                $"Finished ({scan.ApiRequestCount} API requests): {outdated} outdated, {incomplete} with new difficulties, {upToDate} up to date, {missing} no longer online. " +
                 $"Skipped: {scan.SkippedLocalOnly} local sets, {scan.SkippedDeleted} deleted sets.");
         }
         catch (OperationCanceledException)
@@ -175,54 +125,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private static void EvaluateEntry(BeatmapSetEntry entry, IReadOnlyDictionary<int, OnlineBeatmap> online)
-    {
-        int changed = 0, removed = 0;
-        DateTimeOffset? latest = null;
-
-        foreach (var (id, localMd5) in entry.LocalBeatmaps)
-        {
-            if (!online.TryGetValue(id, out var bm))
-            {
-                removed++; // Difficulty existiert online nicht mehr
-                continue;
-            }
-
-            if (bm.Checksum != null && !string.Equals(bm.Checksum, localMd5, StringComparison.OrdinalIgnoreCase))
-                changed++; // Difficulty wurde online geändert
-
-            if (bm.LastUpdated is { } lu && (latest is null || lu > latest))
-                latest = lu;
-        }
-
-        var updated = latest?.ToLocalTime().ToString("dd.MM.yyyy", CultureInfo.InvariantCulture) ?? "?";
-
-        if (removed == entry.LocalBeatmaps.Count)
-        {
-            entry.Status = EntryStatus.NotFoundOnline;
-            entry.Details = "None of the difficulties are still available online.";
-        }
-        else if (changed > 0 || removed > 0)
-        {
-            var parts = new List<string>();
-            if (changed > 0) parts.Add($"{changed} difficulty/difficulties changed");
-            if (removed > 0) parts.Add($"{removed} difficulty/difficulties removed online");
-            entry.Status = EntryStatus.Outdated;
-            entry.Details = $"{string.Join(", ", parts)} (updated online: {updated})";
-            entry.IsSelected = true;
-        }
-        else
-        {
-            entry.Status = EntryStatus.UpToDate;
-            entry.Details = $"Last updated: {updated}";
-        }
-    }
-
-    // ---------- Download ----------
-
     private async void DownloadButton_Click(object sender, RoutedEventArgs e)
     {
-        var targets = _entries.Where(x => x.IsSelected).ToList();
+        // Only what the list shows: hidden entries are never downloaded behind the user's back.
+        var targets = _view.Cast<BeatmapSetEntry>().Where(x => x.IsSelected).ToList();
         if (targets.Count == 0)
         {
             Warn("Nothing is selected.");
@@ -241,61 +147,43 @@ public partial class MainWindow : Window
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
 
-        var mirror = (MirrorOption)MirrorBox.SelectedItem;
+        if (MirrorBox.SelectedItem is not MirrorOption mirror)
+        {
+            SetBusy(false);
+            Warn("Please select a download mirror.");
+            return;
+        }
+
         var template = NoVideoCheck.IsChecked == true ? mirror.UrlNoVideo : mirror.UrlWithVideo;
 
         var total = targets.Count;
-        var done = 0;
-        var ok = 0;
-        var failed = 0;
 
         WorkProgress.Maximum = total;
         WorkProgress.Value = 0;
 
-        IProgress<int> progress = new Progress<int>(v =>
+        var progress = new Progress<DownloadProgress>(update =>
         {
-            WorkProgress.Value = v;
-            ShowStatus($"Downloading … {v} / {total}");
+            update.Entry.DownloadState = update.State;
+            if (update.Succeeded)
+                update.Entry.IsSelected = false;
+            WorkProgress.Value = update.Completed;
+            ShowStatus($"Downloading … {update.Completed} / {update.Total}");
         });
 
         try
         {
             Directory.CreateDirectory(folder);
-
-            foreach (var t in targets) t.DownloadState = "Waiting";
-
-            // Bewusst nur 2 parallele Downloads, um die Mirrors nicht zu überlasten.
-            await Parallel.ForEachAsync(
-                targets,
-                new ParallelOptions { MaxDegreeOfParallelism = 2, CancellationToken = ct },
-                async (entry, token) =>
-                {
-                    entry.DownloadState = "Downloading …";
-                    try
-                    {
-                        var url = string.Format(CultureInfo.InvariantCulture, template, entry.OnlineId);
-                        var result = await BeatmapDownloader.DownloadAsync(url, folder, entry.OnlineId, entry.DisplayName, token);
-                        entry.DownloadState = result == DownloadResult.AlreadyExists ? "Already exists" : "Finished";
-                        Interlocked.Increment(ref ok);
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        entry.DownloadState = "Cancelled";
-                        throw;
-                    }
-                    catch (Exception ex)
-                    {
-                        entry.DownloadState = "Error: " + ex.Message;
-                        Interlocked.Increment(ref failed);
-                    }
-                    progress.Report(Interlocked.Increment(ref done));
-                });
-
-            ShowStatus($"Finished: {ok} downloaded, {failed} failed. The .osz files are located in: {folder}");
+            var summary = await _downloadService.DownloadAsync(targets, folder, template, progress, ct);
+            ShowStatus($"Finished: {summary.Downloaded} downloaded, {summary.Failed} failed. The .osz files are located in: {folder}");
         }
         catch (OperationCanceledException)
         {
-            ShowStatus($"Cancelled ({ok} finished, {failed} failed).");
+            foreach (var entry in targets.Where(x => x.DownloadState == BeatmapDownloadService.WaitingState))
+                entry.DownloadState = BeatmapDownloadService.CancelledState;
+
+            var finished = targets.Count(entry => entry.DownloadState is "Finished" or "Already exists");
+            var failed = targets.Count(entry => entry.DownloadState.StartsWith("Error:", StringComparison.Ordinal));
+            ShowStatus($"Cancelled ({finished} finished, {failed} failed).");
         }
         catch (Exception ex)
         {
@@ -308,19 +196,19 @@ public partial class MainWindow : Window
         }
     }
 
-    // ---------- Design (System / Hell / Dunkel) ----------
+    // ---------- Themes (System / Light / Dark) ----------
 
     private void ThemeBox_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
         ApplyTheme(ThemeBox.SelectedIndex);
 
-    // 0 = System, 1 = Hell, 2 = Dunkel, 3 = osu! (Dunkel + eigene Farben)
+    // 0 = System, 1 = Light, 2 = Dark, 3 = osu! (dark with custom colors)
     private void ApplyTheme(int index)
     {
         ApplyBaseTheme(index);
         ApplyOsuSkin(index == 3);
     }
 
-    // ThemeMode ist in WPF noch als experimentell markiert (WPF0001).
+    // ThemeMode is still marked as experimental in WPF (WPF0001).
 #pragma warning disable WPF0001
     private static void ApplyBaseTheme(int index)
     {
@@ -357,7 +245,7 @@ public partial class MainWindow : Window
         }
     }
 
-    // ---------- Kleinkram ----------
+    // ---------- Helpers ----------
 
     private void CancelButton_Click(object sender, RoutedEventArgs e) => _cts?.Cancel();
 
@@ -429,6 +317,18 @@ public partial class MainWindow : Window
         ScanButton.IsEnabled = !busy;
         DownloadButton.IsEnabled = !busy && _entries.Count > 0;
         CancelButton.IsEnabled = busy;
+    }
+
+    private void UpdateScanProgress(ScanProgress progress)
+    {
+        WorkProgress.IsIndeterminate = progress.IsIndeterminate;
+        if (progress.TotalRequests > 0)
+        {
+            WorkProgress.Maximum = progress.TotalRequests;
+            WorkProgress.Value = progress.CompletedRequests;
+        }
+
+        ShowStatus(progress.Message);
     }
 
     private void ShowStatus(string text) => StatusLabel.Text = text;

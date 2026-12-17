@@ -6,12 +6,10 @@ namespace OsuBeatmapUpdater.Models;
 public enum EntryStatus
 {
     Pending,
-    Checking,
     UpToDate,
     Outdated,
     Incomplete,
-    NotFoundOnline,
-    Error
+    NotFoundOnline
 }
 
 public sealed class BeatmapSetEntry : INotifyPropertyChanged
@@ -20,8 +18,11 @@ public sealed class BeatmapSetEntry : INotifyPropertyChanged
     public required string Artist { get; init; }
     public required string Title { get; init; }
 
-    /// <summary>Lokale Schwierigkeitsgrade: Beatmap-Online-ID -> MD5-Hash.</summary>
-    public required IReadOnlyDictionary<int, string> LocalBeatmaps { get; init; }
+    /// <summary>Local difficulties: online beatmap ID to the MD5 checksums of all local copies.</summary>
+    public required IReadOnlyDictionary<int, IReadOnlySet<string>> LocalBeatmaps { get; init; }
+
+    /// <summary>When the set last changed online, if known. Used to tell whether an existing download is stale.</summary>
+    public DateTimeOffset? OnlineLastUpdated { get; set; }
 
     public string DisplayName => $"{Artist} - {Title}";
 
@@ -46,12 +47,10 @@ public sealed class BeatmapSetEntry : INotifyPropertyChanged
     public string StatusText => Status switch
     {
         EntryStatus.Pending => "Pending",
-        EntryStatus.Checking => "Checking …",
         EntryStatus.UpToDate => "Up to date",
         EntryStatus.Outdated => "Outdated",
         EntryStatus.Incomplete => "Incomplete",
         EntryStatus.NotFoundOnline => "Not online",
-        EntryStatus.Error => "Error",
         _ => ""
     };
 

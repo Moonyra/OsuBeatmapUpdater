@@ -16,7 +16,6 @@
     <!-- Lazer speichert seine Bibliothek in einer Realm-Datenbank (client.realm).
          Falls beim Öffnen ein "file format"-Fehler kommt: Paket auf die neueste Version aktualisieren. -->
     <PackageReference Include="Realm" Version="20.1.0" />
-    <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
 
   <ItemGroup>
